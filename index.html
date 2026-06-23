@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>旅行 持ち物リスト generator</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .item-checked { text-decoration: line-through; opacity: 0.5; }
+</style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+<div class="max-w-4xl mx-auto p-4">
+  <header class="mb-6">
+    <h1 class="text-2xl font-bold text-gray-800">旅行 持ち物リスト generator</h1>
+    <p class="text-sm text-gray-500 mt-1">旅行タイプ・泊数・季節を選ぶと持ち物リストを自動生成</p>
+  </header>
+
+  <!-- 設定パネル -->
+  <section class="bg-white rounded-xl shadow p-4 mb-5 no-print" aria-label="旅行設定">
+    <h2 class="text-lg font-semibold text-gray-700 mb-3">旅行設定</h2>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+      <div>
+        <label for="trip-type" class="block text-sm font-medium text-gray-600 mb-1">旅行種類</label>
+        <select id="trip-type" class="w-full border rounded px-3 py-2 text-sm" aria-label="旅行種類">
+          <option value="domestic">国内旅行</option>
+          <option value="overseas">海外旅行</option>
+          <option value="mountain">登山</option>
+          <option value="beach">海水浴</option>
+          <option value="business">ビジネス出張</option>
+        </select>
+      </div>
+      <div>
+        <label for="nights" class="block text-sm font-medium text-gray-600 mb-1">泊数</label>
+        <select id="nights" class="w-full border rounded px-3 py-2 text-sm" aria-label="泊数">
+          <option value="1">日帰り</option>
+          <option value="2">1泊2日</option>
+          <option value="3" selected>2泊3日</option>
+          <option value="5">4泊5日</option>
+          <option value="8">1週間以上</option>
+        </select>
+      </div>
+      <div>
+        <label for="season" class="block text-sm font-medium text-gray-600 mb-1">季節</label>
+        <select id="season" class="w-full border rounded px-3 py-2 text-sm" aria-label="季節">
+          <option value="spring">春（3-5月）</option>
+          <option value="summer">夏（6-8月）</option>
+          <option value="autumn">秋（9-11月）</option>
+          <option value="winter">冬（12-2月）</option>
+        </select>
+      </div>
+      <div class="flex items-end">
+        <button onclick="generateList()" class="w-full bg-blue-600 text-white px-4 py-2 rounded text-sm hover:bg-blue-700 transition" aria-label="持ち物リストを生成">リスト生成</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- カスタムアイテム追加 -->
+  <section class="bg-white rounded-xl shadow p-4 mb-5" aria-label="カスタムアイテム追加">
+    <h2 class="text-lg font-semibold text-gray-700 mb-3">カスタムアイテム追加</h2>
+    <div class="flex gap-2">
+      <select id="custom-category" class="border rounded px-2 py-2 text-sm" aria-label="カテゴリ選択">
+        <option value="衣類">衣類</option>
+        <option value="toiletry">洗面・トイレタリー</option>
+        <option value="電子機器">電子機器</option>
+        <option value="書類">書類・証明書</option>
+        <option value="医薬品">医薬品</option>
+        <option value="その他">その他</option>
+      </select>
+      <input id="custom-item" type="text" placeholder="アイテム名を入力" class="flex-1 border rounded px-3 py-2 text-sm" aria-label="カスタムアイテム名">
+      <button onclick="addCustomItem()" class="bg-green-600 text-white px-4 py-2 rounded text-sm hover:bg-green-700" aria-label="カスタムアイテムを追加">追加</button>
+    </div>
+  </section>
+
+  <!-- テンプレート保存 -->
+  <section class="bg-white rounded-xl shadow p-4 mb-5" aria-label="テンプレート管理">
+    <h2 class="text-lg font-semibold text-gray-700 mb-3">テンプレート保存（最大3件）</h2>
+    <div class="flex flex-wrap gap-2 mb-3" id="template-buttons"></div>
+    <div class="flex gap-2">
+      <input id="template-name" type="text" placeholder="テンプレート名" class="border rounded px-3 py-2 text-sm flex-1" aria-label="テンプレート名">
+      <button onclick="saveTemplate()" class="bg-purple-600 text-white px-4 py-2 rounded text-sm hover:bg-purple-700" aria-label="現在のリストをテンプレートとして保存">テンプレ保存</button>
+    </div>
+  </section>
+
+  <!-- 持ち物リスト -->
+  <section class="bg-white rounded-xl shadow p-4 mb-5" aria-label="持ち物リスト">
+    <div class="flex justify-between items-center mb-4">
+      <h2 class="text-lg font-semibold text-gray-700">持ち物リスト</h2>
+      <div class="flex gap-2">
+        <span id="check-progress" class="text-sm text-gray-500"></span>
+        <button onclick="resetChecks()" class="text-xs text-gray-500 hover:text-gray-700 border rounded px-2 py-1" aria-label="チェックをリセット">チェックリセット</button>
+      </div>
+    </div>
+    <div id="list-container" class="space-y-4"></div>
+    <p id="list-empty" class="text-gray-400 text-sm text-center py-8">「リスト生成」ボタンを押してください</p>
+  </section>
+</div>
+
+<script>
+const STORAGE_KEY = 'app-factory-travel-packing-list-gen-v1';
+
+// 持ち物マスターデータ
+const BASE_ITEMS = {
+  衣類: {
+    base: ['着替えトップス', '着替えボトムス', '下着', '靴下', 'パジャマ'],
+    spring: ['薄手のカーディガン', '折りたたみ傘'],
+    summer: ['半袖シャツ', '日焼け止め衣類', 'サンダル'],
+    autumn: ['軽いジャケット', 'ロングスリーブシャツ'],
+    winter: ['厚手のコート', 'マフラー', '手袋', '暖かいインナー'],
+    domestic: [],
+    overseas: ['フォーマル服'],
+    mountain: ['レインウェア上下', '登山靴', 'ゲイター', '帽子', '厚手グローブ'],
+    beach: ['水着', 'ラッシュガード', 'サンダル', 'ビーチタオル'],
+    business: ['スーツ', 'ネクタイ', 'ビジネスシューズ', 'ワイシャツ']
+  },
+  'toiletry': {
+    base: ['歯ブラシ', '歯磨き粉', 'シャンプー', 'コンディショナー', 'ボディーソープ', '洗顔料', '化粧品', 'タオル'],
+    spring: [],
+    summer: ['日焼け止め', '制汗デオドラント'],
+    autumn: ['ハンドクリーム'],
+    winter: ['保湿クリーム', 'リップクリーム'],
+    domestic: [],
+    overseas: ['変換プラグ対応電動シェーバー'],
+    mountain: ['ウェットティッシュ'],
+    beach: ['日焼け止め（SPF50+）', 'アフターサン'],
+    business: ['電動シェーバー', 'ヘアワックス']
+  },
+  電子機器: {
+    base: ['スマートフォン', 'スマホ充電器', 'モバイルバッテリー'],
+    spring: [],
+    summer: [],
+    autumn: [],
+    winter: [],
+    domestic: [],
+    overseas: ['変換プラグ', 'SIMカード or WiFiルーター'],
+    mountain: ['GPS機器 or アプリ', 'ヘッドライト+電池'],
+    beach: ['防水スマホケース', 'ポータブルスピーカー'],
+    business: ['ノートPC', 'PC充電器', 'イヤホン', 'USBハブ']
+  },
+  書類: {
+    base: ['保険証', '財布', 'クレジットカード'],
+    spring: [],
+    summer: [],
+    autumn: [],
+    winter: [],
+    domestic: ['宿泊予約確認書'],
+    overseas: ['パスポート', '航空券(eチケット)', '海外旅行保険証', 'ビザ（必要な場合）', '外貨'],
+    mountain: ['登山届', '地図', '緊急連絡先メモ'],
+    beach: [],
+    business: ['名刺', '出張申請書', '経費精算書類']
+  },
+  医薬品: {
+    base: ['常備薬', '絆創膏', '解熱鎮痛剤'],
+    spring: ['花粉症薬'],
+    summer: ['虫刺され薬', '冷却シート'],
+    autumn: ['風邪薬'],
+    winter: ['風邪薬', 'のど飴', 'カイロ'],
+    domestic: [],
+    overseas: ['胃腸薬', '抗生物質（医師処方）'],
+    mountain: ['テーピング', '筋肉疲労クリーム', '高山病予防薬'],
+    beach: ['海水浴後の耳洗浄薬'],
+    business: ['疲労回復ドリンク']
+  },
+  その他: {
+    base: ['ビニール袋', 'エコバッグ'],
+    spring: ['折りたたみ傘'],
+    summer: ['扇子 or うちわ', '水筒'],
+    autumn: ['折りたたみ傘'],
+    winter: ['使い捨てカイロ', '水筒（温かい飲み物用）'],
+    domestic: ['Suica/ICOCAカード'],
+    overseas: ['南京錠', 'パスポートケース', 'トラベルピロー', '海外用変換プラグ'],
+    mountain: ['行動食（ナッツ・チョコ）', 'ストック', 'コンパス', 'ホイッスル', '熊鈴'],
+    beach: ['浮き輪', 'ゴーグル', 'クーラーボックス', 'テント/サンシェード'],
+    business: ['ボールペン複数', 'メモ帳', 'ポータブルハンガー']
+  }
+};
+
+let items = {};
+let templates = [];
+
+function generateList() {
+  const type = document.getElementById('trip-type').value;
+  const nights = parseInt(document.getElementById('nights').value);
+  const season = document.getElementById('season').value;
+
+  items = {};
+  const categories = Object.keys(BASE_ITEMS);
+
+  categories.forEach(cat => {
+    const src = BASE_ITEMS[cat];
+    const set = new Set([
+      ...src.base,
+      ...(src[season] || []),
+      ...(src[type] || [])
+    ]);
+    // 泊数による追加
+    if (cat === '衣類' && nights >= 5) {
+      set.add('コインランドリー用洗剤');
+    }
+    if (cat === '電子機器' && nights >= 3) {
+      set.add('タブレット or 電子書籍リーダー');
+    }
+    items[cat] = [...set].map(name => ({ name, checked: false, custom: false }));
+  });
+
+  saveState();
+  renderList();
+}
+
+function addCustomItem() {
+  const cat = document.getElementById('custom-category').value;
+  const name = document.getElementById('custom-item').value.trim();
+  if (!name) { alert('アイテム名を入力してください'); return; }
+  if (!items[cat]) items[cat] = [];
+  if (items[cat].some(i => i.name === name)) { alert('同名のアイテムが既に存在します'); return; }
+  items[cat].push({ name, checked: false, custom: true });
+  document.getElementById('custom-item').value = '';
+  saveState();
+  renderList();
+}
+
+function toggleItem(cat, idx) {
+  items[cat][idx].checked = !items[cat][idx].checked;
+  saveState();
+  renderList();
+}
+
+function deleteItem(cat, idx) {
+  items[cat].splice(idx, 1);
+  saveState();
+  renderList();
+}
+
+function resetChecks() {
+  Object.values(items).forEach(arr => arr.forEach(i => i.checked = false));
+  saveState();
+  renderList();
+}
+
+function renderList() {
+  const container = document.getElementById('list-container');
+  const empty = document.getElementById('list-empty');
+  const cats = Object.keys(items).filter(c => items[c].length > 0);
+  if (!cats.length) { container.innerHTML = ''; empty.style.display = ''; return; }
+  empty.style.display = 'none';
+
+  let total = 0, checked = 0;
+  cats.forEach(c => { total += items[c].length; checked += items[c].filter(i => i.checked).length; });
+  document.getElementById('check-progress').textContent = `${checked} / ${total} 件チェック済み`;
+
+  const catIcons = { '衣類': '👔', 'toiletry': '🧴', '電子機器': '📱', '書類': '📄', '医薬品': '💊', 'その他': '🎒' };
+
+  container.innerHTML = cats.map(cat => `
+    <div class="border rounded-lg overflow-hidden">
+      <div class="bg-gray-100 px-4 py-2 flex justify-between items-center">
+        <h3 class="font-medium text-gray-700 text-sm">${catIcons[cat] || '•'} ${cat}
+          <span class="text-xs text-gray-400 ml-1">(${items[cat].filter(i=>i.checked).length}/${items[cat].length})</span>
+        </h3>
+      </div>
+      <ul class="divide-y" role="list" aria-label="${cat}の持ち物リスト">
+        ${items[cat].map((item, idx) => `
+          <li class="px-4 py-2 flex items-center gap-3 hover:bg-gray-50" role="listitem">
+            <input type="checkbox" id="item-${cat}-${idx}" ${item.checked ? 'checked' : ''} onchange="toggleItem('${cat}', ${idx})" class="w-4 h-4 text-blue-600" aria-label="${escHtml(item.name)}をチェック">
+            <label for="item-${cat}-${idx}" class="flex-1 text-sm cursor-pointer ${item.checked ? 'item-checked' : ''}">${escHtml(item.name)} ${item.custom ? '<span class="text-xs text-purple-500">カスタム</span>' : ''}</label>
+            ${item.custom ? `<button onclick="deleteItem('${cat}', ${idx})" class="text-red-400 hover:text-red-600 text-xs" aria-label="${escHtml(item.name)}を削除">削除</button>` : ''}
+          </li>
+        `).join('')}
+      </ul>
+    </div>
+  `).join('');
+}
+
+function saveTemplate() {
+  const name = document.getElementById('template-name').value.trim();
+  if (!name) { alert('テンプレート名を入力してください'); return; }
+  if (!Object.keys(items).length) { alert('先にリストを生成してください'); return; }
+  if (templates.length >= 3) templates.shift();
+  templates.push({
+    name,
+    type: document.getElementById('trip-type').value,
+    nights: document.getElementById('nights').value,
+    season: document.getElementById('season').value,
+    items: JSON.parse(JSON.stringify(items))
+  });
+  saveState();
+  renderTemplates();
+  document.getElementById('template-name').value = '';
+  alert(`テンプレート「${name}」を保存しました`);
+}
+
+function loadTemplate(idx) {
+  const t = templates[idx];
+  if (!t) return;
+  document.getElementById('trip-type').value = t.type;
+  document.getElementById('nights').value = t.nights;
+  document.getElementById('season').value = t.season;
+  items = JSON.parse(JSON.stringify(t.items));
+  saveState();
+  renderList();
+}
+
+function deleteTemplate(idx) {
+  templates.splice(idx, 1);
+  saveState();
+  renderTemplates();
+}
+
+function renderTemplates() {
+  const el = document.getElementById('template-buttons');
+  if (!templates.length) { el.innerHTML = '<span class="text-xs text-gray-400">保存済みテンプレートなし</span>'; return; }
+  el.innerHTML = templates.map((t, i) => `
+    <div class="flex items-center gap-1 border rounded px-2 py-1 bg-purple-50">
+      <button onclick="loadTemplate(${i})" class="text-sm text-purple-700 hover:underline" aria-label="${escHtml(t.name)}テンプレートを読み込む">${escHtml(t.name)}</button>
+      <button onclick="deleteTemplate(${i})" class="text-red-400 hover:text-red-600 text-xs ml-1" aria-label="${escHtml(t.name)}テンプレートを削除">×</button>
+    </div>
+  `).join('');
+}
+
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({
+    items,
+    templates,
+    settings: {
+      type: document.getElementById('trip-type').value,
+      nights: document.getElementById('nights').value,
+      season: document.getElementById('season').value
+    }
+  }));
+}
+
+function loadState() {
+  try {
+    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    items = data.items || {};
+    templates = data.templates || [];
+    if (data.settings) {
+      document.getElementById('trip-type').value = data.settings.type || 'domestic';
+      document.getElementById('nights').value = data.settings.nights || '3';
+      document.getElementById('season').value = data.settings.season || 'spring';
+    }
+  } catch(e) { items = {}; templates = []; }
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+loadState();
+renderList();
+renderTemplates();
+</script>
+</body>
+</html>
